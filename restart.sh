@@ -19,16 +19,68 @@ MIN_FREE_MB="${MIN_FREE_MB:-1024}"
 # Host hygiene, as an EXIT trap so it runs even when the deploy aborts. It used
 # to be the last step, which meant a deploy that failed the health check left
 # every intermediate build layer on disk — several aborted deploys in a row are
-# how this droplet reached 94% full. Uses `docker image prune` (not `system
-# prune`) with an "until=24h" filter, and no -a, so the sabc-web:prev rollback
-# tag and the image we just built both survive.
+# how this droplet reached 94% full.
+#
+# Images: remove EVERY image except the ones we can still need:
+#   - images used by any container, running or stopped (web, postgres, nginx,
+#     and the exited certbot container used for renewals)
+#   - images docker-compose.prod.yml currently names — covers a freshly pulled
+#     or built image whose container hasn't been recreated yet because the
+#     deploy aborted part-way
+#   - sabc-web:prev, the rollback image (docs/RUNBOOK.md)
+# `docker image prune` can't express this: without -a it skips old *tagged*
+# images (a superseded nginx:<old-version> would stay forever), and with -a it
+# deletes sabc-web:prev. Images are removed by tag rather than `rmi -f`, so
+# Docker still refuses to delete anything a container is using.
+#
+# Build cache: drop everything not referenced by a remaining image. The cache
+# behind sabc-web:latest (the slow pip-install layer) is kept, so normal
+# rebuilds stay fast.
+docker_image_id() {
+    docker image inspect -f '{{.Id}}' "$1" 2>/dev/null || true
+}
+
+prune_docker_images() {
+    local keep ref id tags removed=0
+    keep=$(
+        {
+            docker ps -aq | xargs -r docker inspect -f '{{.Image}}'
+            for ref in $($COMPOSE config --images 2>/dev/null) sabc-web:prev; do
+                docker_image_id "$ref"
+            done
+        } | sort -u
+    )
+    if [ -z "$keep" ]; then
+        echo "   ⚠️  Could not determine which images are in use — skipping image prune."
+        return 0
+    fi
+    for id in $(docker images -q --no-trunc | sort -u); do
+        grep -qxF "$id" <<<"$keep" && continue
+        # Delete each tag, or the bare ID for untagged (<none>) images.
+        tags=$(docker image inspect -f '{{range .RepoTags}}{{.}} {{end}}' "$id" 2>/dev/null || true)
+        for ref in ${tags:-$id}; do
+            if docker rmi "$ref" >/dev/null 2>&1; then
+                removed=$((removed + 1))
+                echo "   removed image $ref"
+            fi
+        done
+    done
+    echo "   ${removed} image reference(s) removed"
+}
+
 cleanup_host() {
+    local before after
+    before=$(df -Pm / | awk 'NR==2 {print $4}')
     echo "🧹 Cleaning up..."
-    docker image prune -f --filter "until=24h" >/dev/null 2>&1 || true
-    docker builder prune -f --filter "until=168h" >/dev/null 2>&1 || true
+    prune_docker_images || true
+    # Belt-and-braces for untagged leftovers on the classic (overlay2) image
+    # store; a no-op on the containerd store, which doesn't keep them.
+    docker image prune -f >/dev/null 2>&1 || true
+    docker builder prune -f >/dev/null 2>&1 || true
     sudo journalctl --vacuum-time=7d >/dev/null 2>&1 || true
     sudo apt clean >/dev/null 2>&1 || true
-    echo "   Free space now: $(df -h / | awk 'NR==2 {print $4}')"
+    after=$(df -Pm / | awk 'NR==2 {print $4}')
+    echo "   Reclaimed $((after - before))MB — free space now: $(df -h / | awk 'NR==2 {print $4}')"
 }
 trap cleanup_host EXIT
 
