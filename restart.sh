@@ -2,10 +2,11 @@
 # Production deployment script with database migrations.
 # Rollback procedure: see docs/RUNBOOK.md
 #
-# Downtime profile: nginx and postgres stay up the entire deploy. The only
-# service gap is the web container being swapped at step 6 — typically 5–15s
-# of 502s while the new uvicorn binds :8000, instead of the previous 30–60s
-# full-stack restart.
+# Downtime profile: the usual service gap is the web container being swapped
+# at step 6 — typically 5–15s of 502s while the new uvicorn binds :8000.
+# nginx and postgres stay up UNLESS a newer image was pulled for them (or the
+# nginx config changed), in which case each gets one short restart: postgres
+# at step 4.6 (a few seconds of DB errors), nginx at step 7.4 (~1s).
 
 set -euo pipefail
 
@@ -84,12 +85,32 @@ docker tag sabc-web:latest sabc-web:prev 2>/dev/null || echo "   (no current ima
 #    No --no-cache: keeping the layer cache means rebuilds skip the python
 #    install layer (60–120s saved) and only re-do COPY-and-after layers. If
 #    a future change needs a clean build, override with: RESTART_NO_CACHE=1.
+#    --pull re-fetches the python base image so OS-level security fixes
+#    (openssl, glibc, ...) land on every deploy instead of being frozen at
+#    whatever was cached the first time this droplet built the image.
 echo "🔨 Building new image..."
 if [ "${RESTART_NO_CACHE:-0}" = "1" ]; then
-    $COMPOSE build --no-cache web
+    $COMPOSE build --pull --no-cache web
 else
-    $COMPOSE build web
+    $COMPOSE build --pull web
 fi
+
+# 4.5 Fetch current images for the third-party services. `docker compose up`
+#     never re-pulls an image that already exists locally, so without this
+#     nginx/postgres/certbot stay on their first-ever download forever (that
+#     is how production ended up on an nginx with known HTTP/2 RCEs). Pulling
+#     only downloads; nothing running is touched until the `up` calls below.
+echo "📥 Pulling service images..."
+$COMPOSE pull nginx postgres certbot
+
+# 4.6 Recreate postgres ONLY if its image changed (compose compares the image
+#     ID and is a no-op otherwise). Tag is major-pinned (17-alpine), so this
+#     is a patch-level upgrade on the same data directory. The backup from
+#     step 2 already exists. The old web sees a few seconds of DB errors
+#     while postgres restarts; --wait blocks until its healthcheck passes so
+#     migrations below never race a starting database.
+echo "🐘 Ensuring postgres is on the current image..."
+$COMPOSE up -d --no-deps --wait postgres
 
 # 5. Run migrations BEFORE swapping the web container, via a one-shot
 #    container spun from the freshly built image. The OLD web container is
@@ -132,6 +153,41 @@ for i in $(seq 1 "$HEALTH_TRIES"); do
     fi
     sleep 1
 done
+
+# 7.4 Bring nginx onto the current image and config.
+#     - Validate the config first in a throwaway container (same mounts, no
+#       published ports), so a broken nginx-https.conf aborts here while the
+#       running nginx keeps serving.
+#     - `up -d` recreates nginx only if its image tag changed (e.g. a version
+#       bump in docker-compose.prod.yml), otherwise it is a no-op.
+#     - Config changes need a RESTART, not `nginx -s reload`: the config is a
+#       single-file bind mount, and `git pull` replaces the file (new inode),
+#       so the running container keeps seeing the old file until restarted.
+#       We compare contents and restart only when they differ (~1s blip).
+echo "🧪 Validating nginx config..."
+$COMPOSE run --rm --no-deps -T nginx nginx -t
+
+echo "🌐 Ensuring nginx is on the current image..."
+$COMPOSE up -d --no-deps nginx
+
+nginx_config_stale() {
+    local pair host_file container_file
+    for pair in "nginx-https.conf:/etc/nginx/nginx.conf" \
+                "security_headers.conf:/etc/nginx/security_headers.conf"; do
+        host_file="${pair%%:*}"
+        container_file="${pair#*:}"
+        if ! docker exec "$NGINX_CONTAINER" cat "$container_file" 2>/dev/null \
+                | cmp -s - "$host_file"; then
+            return 0
+        fi
+    done
+    return 1
+}
+if nginx_config_stale; then
+    echo "   nginx config changed — restarting nginx to load it..."
+    $COMPOSE restart nginx
+fi
+echo "   $(docker exec "$NGINX_CONTAINER" nginx -v 2>&1)"
 
 # 7.5 Make sure nginx is actually running. This deploy only recreates `web`
 #     (--no-deps), so a stopped nginx is invisible to every check above: the

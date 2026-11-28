@@ -77,7 +77,11 @@ services:
       - sabc-network
 
   nginx:
-    image: nginx:alpine
+    # Pinned to an exact patched release so upgrades are deliberate and the
+    # running version is auditable (`docker exec sabc-nginx nginx -v`).
+    # 1.31.9+ fixes CVE-2026-123633 / CVE-2026-123007 (HTTP/2 RCE).
+    # restart.sh pulls and recreates nginx whenever this tag changes.
+    image: nginx:1.31.10-alpine
     container_name: sabc-nginx
     restart: always
     ports:
