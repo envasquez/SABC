@@ -8,6 +8,12 @@
 # nginx config changed), in which case each gets one short restart: postgres
 # at step 4.6 (a few seconds of DB errors), nginx at step 7.4 (~1s).
 
+# This script needs bash. `sh restart.sh` runs it under dash on Ubuntu, which
+# fails on bash-only syntax, so re-launch under bash in that case.
+if [ -z "${BASH_VERSION:-}" ]; then
+    exec bash "$0" "$@"
+fi
+
 set -euo pipefail
 
 COMPOSE="docker compose -f docker-compose.prod.yml"
@@ -55,7 +61,7 @@ prune_docker_images() {
         return 0
     fi
     for id in $(docker images -q --no-trunc | sort -u); do
-        grep -qxF "$id" <<<"$keep" && continue
+        printf '%s\n' "$keep" | grep -qxF "$id" && continue
         # Delete each tag, or the bare ID for untagged (<none>) images.
         tags=$(docker image inspect -f '{{range .RepoTags}}{{.}} {{end}}' "$id" 2>/dev/null || true)
         for ref in ${tags:-$id}; do
