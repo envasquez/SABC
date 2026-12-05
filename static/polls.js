@@ -234,7 +234,14 @@ class PollVotingHandler {
 
         // Get poll title from the page
         const pollCard = form.closest('.card');
-        const pollTitle = pollCard ? pollCard.querySelector('.card-title, h5')?.textContent?.trim() : 'Poll';
+        const titleEl = pollCard ? pollCard.querySelector('.card-title, h5') : null;
+        let pollTitle = 'Poll';
+        if (titleEl) {
+            // Drop the status badge (ACTIVE/CLOSED/UPCOMING) from the title text
+            const titleClone = titleEl.cloneNode(true);
+            titleClone.querySelectorAll('.badge').forEach(b => b.remove());
+            pollTitle = titleClone.textContent.trim();
+        }
 
         // Set the poll title in the modal
         const titleElement = document.getElementById('voteConfirmPollTitle');
@@ -325,7 +332,10 @@ class PollVotingHandler {
             return '<p class="text-warning">No option selected</p>';
         }
 
-        const label = form.querySelector('label[for="' + selectedOption.id + '"]');
+        // Options render as <label class="poll-option"><input ...> Text</label>,
+        // so the label wraps the radio rather than pointing at it via for=.
+        const label = selectedOption.closest('label')
+            || form.querySelector('label[for="' + selectedOption.id + '"]');
         const optionText = label ? label.textContent.trim() : 'Unknown option';
 
         let summary = '<div class="d-flex align-items-center">';
