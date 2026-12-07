@@ -192,23 +192,23 @@ def get_seasonal_tournament_history(
     # (most recent past year first).
     history: List[Dict[str, Any]] = []
     for past_year in past_years:
-        row = tournament_by_year.get(past_year)
-        if not row:
+        past_row = tournament_by_year.get(past_year)
+        if not past_row:
             continue
         history.append(
             {
-                "tournament_id": row.tournament_id,
+                "tournament_id": past_row.tournament_id,
                 "year": past_year,
                 "month_name": month_name,
-                "date": row.date,
-                "start_time": row.start_time,
-                "end_time": row.end_time,
-                "lake_name": row.lake_name or "TBD",
-                "ramp_name": row.ramp_name or "TBD",
-                "num_anglers": row.num_anglers or 0,
-                "num_limits": int(row.num_limits or 0),
-                "num_zeros": row.num_zeros or 0,
-                "top_3_weights": top_weights_by_tid.get(row.tournament_id, []),
+                "date": past_row.date,
+                "start_time": past_row.start_time,
+                "end_time": past_row.end_time,
+                "lake_name": past_row.lake_name or "TBD",
+                "ramp_name": past_row.ramp_name or "TBD",
+                "num_anglers": past_row.num_anglers or 0,
+                "num_limits": int(past_row.num_limits or 0),
+                "num_zeros": past_row.num_zeros or 0,
+                "top_3_weights": top_weights_by_tid.get(past_row.tournament_id, []),
             }
         )
 

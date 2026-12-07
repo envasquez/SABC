@@ -221,28 +221,37 @@
           ];
 
           shellHook = ''
-            # A few packages (slowapi, starlette-csrf, astral) are not reliably
-            # available as nixpkgs attrs, so they are vendored into
-            # .nix-python-packages (which is on PYTHONPATH below). This step
-            # bootstraps them automatically and is idempotent: if the marker
-            # file matches the current pin set, it is skipped on subsequent
-            # `nix develop` invocations. Delete .nix-python-packages/.pip-marker
-            # (or the whole dir) to force a reinstall.
+            # The app's core Python stack is vendored into .nix-python-packages
+            # (first on PYTHONPATH below), pinned to the exact versions in
+            # requirements-ci.txt — the same source CI uses. nixpkgs lags well
+            # behind those pins (FastAPI, SQLAlchemy, alembic, sentry-sdk 3.x),
+            # and some packages (slowapi, starlette-csrf, astral) aren't reliable
+            # nixpkgs attrs at all, so local checks and tests only match CI if
+            # these come from here. The nixpkgs mypy launcher also imports mypy
+            # from PYTHONPATH, so `mypy` runs the CI-pinned version.
             #
-            # mypy is ALSO vendored here, pinned to the exact version in
-            # requirements-ci.txt (the same source CI uses). The nixpkgs mypy
-            # launcher imports mypy from PYTHONPATH, and .nix-python-packages is
-            # first there, so `mypy` runs the CI-pinned version and local type
-            # checks match CI. When Dependabot bumps mypy the pin string changes,
-            # the marker no longer matches, and it is reinstalled automatically.
+            # Idempotent: if the marker matches the current pin set, the step is
+            # skipped. When Dependabot bumps any of these pins the marker no
+            # longer matches and the directory is rebuilt. Delete
+            # .nix-python-packages/.pip-marker to force a rebuild.
+            #
             # (ruff is not pinned this way: `pip --target` can't place ruff's
             # bundled binary, so it stays on nixpkgs; its only CI-divergent
             # behavior — Markdown formatting — is turned off in pyproject.toml.)
-            MYPY_PIN="$(grep -iE '^mypy==' requirements-ci.txt || echo mypy)"
-            EXTRA_PIP_PKGS="starlette-csrf==3.0.0 slowapi==0.1.9 astral==3.2 $MYPY_PIN"
+            EXTRA_PIP_PKGS=""
+            for pkg in fastapi starlette pydantic sqlalchemy alembic starlette-csrf slowapi astral sentry-sdk mypy; do
+              # Strip extras like sentry-sdk[fastapi]; the extra's packages are pinned explicitly.
+              pin="$(grep -iE "^$pkg(\[[^]]*\])?==" requirements-ci.txt | sed 's/\[[^]]*\]//')"
+              EXTRA_PIP_PKGS="$EXTRA_PIP_PKGS ''${pin:-$pkg}"
+            done
+            EXTRA_PIP_PKGS="''${EXTRA_PIP_PKGS# }"
             PIP_MARKER=".nix-python-packages/.pip-marker"
             if [ "$(cat "$PIP_MARKER" 2>/dev/null)" != "$EXTRA_PIP_PKGS" ]; then
               echo "📦 Installing vendored pip packages into .nix-python-packages ..."
+              # Rebuild from scratch: `pip --target` won't replace a package
+              # that's already there, so installing over the old directory
+              # would keep the previous versions of bumped pins.
+              rm -rf .nix-python-packages
               if python3.12 -m pip install --quiet --target .nix-python-packages $EXTRA_PIP_PKGS; then
                 echo "$EXTRA_PIP_PKGS" > "$PIP_MARKER"
                 echo "✓ Vendored packages ready."
