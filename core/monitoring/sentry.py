@@ -34,13 +34,21 @@ def init_sentry() -> None:
         # Set traces_sample_rate to capture performance monitoring data
         # 0.1 = 10% of transactions in production, 0% in dev/test
         traces_sample_rate=traces_sample_rate,
-        # Integrations for FastAPI and SQLAlchemy
+        # Integrations for FastAPI and SQLAlchemy. sentry-sdk 3.x always names
+        # transactions by route path; there is no transaction_style option.
         integrations=[
-            FastApiIntegration(transaction_style="endpoint"),
+            FastApiIntegration(),
             SqlalchemyIntegration(),
         ],
-        # Send default PII (Personally Identifiable Information)
-        send_default_pii=False,  # Don't send user data by default for privacy
+        # sentry-sdk 3.x replaced send_default_pii with data_collection, and its
+        # defaults collect user info, cookies and request bodies. Opt out
+        # explicitly to keep the previous privacy posture.
+        data_collection={
+            "user_info": False,
+            "cookies": {"mode": "off"},
+            "http_bodies": [],
+            "url_query_params": {"mode": "off"},
+        },
         # Release tracking (for deployment tracking)
         release=os.environ.get("RELEASE_VERSION", "unknown"),
         # Attach stack traces to all messages
