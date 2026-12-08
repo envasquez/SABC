@@ -23,8 +23,9 @@ BOARD_SPECS: Tuple[Tuple[str, str, Tuple[str, ...]], ...] = (
     ("weight", "total_weight", ("total_fish",)),
 )
 
-#: Row key the full standings table is ordered by, most consistent first.
-STANDINGS_SORT: Tuple[str, ...] = ("top3", "firsts", "total_weight", "total_fish")
+#: Row keys the full standings table is ordered by: wins first, then top-3
+#: finishes, then total weight and fish as tiebreakers.
+STANDINGS_SORT: Tuple[str, ...] = ("firsts", "top3", "total_weight", "total_fish")
 
 #: Rows shown per category board. Ten is what the existing single-metric
 #: award queries on this page already return.

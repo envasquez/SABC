@@ -107,7 +107,7 @@
 <div class="card">
     <div class="card-header">
         <h3 class="card-title"><i class="ti ti-list-numbers me-2" aria-hidden="true"></i>{{ title }}</h3>
-        <div class="card-subtitle">Ordered by top-3 finishes, then wins, then weight{% if total > rows|length %} &middot; showing the top {{ rows|length }} of {{ total }}{% endif %}</div>
+        <div class="card-subtitle">Ordered by wins, then top-3 finishes, then weight{% if total > rows|length %} &middot; showing the top {{ rows|length }} of {{ total }}{% endif %}</div>
     </div>
     {% if rows %}
     <div class="table-responsive">
