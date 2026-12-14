@@ -28,7 +28,7 @@ itsdangerous==2.2.0
 Jinja2==3.1.6
 limits==5.8.0
 MarkupSafe==3.0.4
-mirakuru==3.1.0
+mirakuru==4.0.0
 mypy==2.4.1
 mypy_extensions==1.2.0
 numpy==2.5.5
