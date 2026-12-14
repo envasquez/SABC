@@ -9,7 +9,7 @@ cffi==2.1.1
 charset-normalizer==3.5.3
 click==8.5.1
 coverage==7.18.0
-cryptography==50.0.2
+cryptography==51.0.1
 Deprecated==3.0.1
 dnspython==2.9.2
 email_validator==2.4.0
@@ -28,7 +28,7 @@ itsdangerous==2.2.0
 Jinja2==3.1.6
 limits==5.8.0
 MarkupSafe==3.0.4
-mirakuru==3.1.0
+mirakuru==4.0.0
 mypy==2.4.1
 mypy_extensions==1.2.0
 numpy==2.5.5
@@ -54,7 +54,7 @@ pytest-cov==7.1.0
 pytest-html==4.2.0
 pytest-metadata==3.1.1
 pytest-mock==3.17.0
-pytest-postgresql==10.0.0
+pytest-postgresql==11.0.0
 pytest-xdist==3.8.0
 python-dateutil==4.0.0
 python-dotenv==1.2.4
@@ -75,7 +75,7 @@ soupsieve==4.1.4
 SQLAlchemy==2.1.10
 starlette==1.10.0
 starlette-csrf==3.0.0
-types-PyYAML==6.0.12.20261122
+types-PyYAML==6.0.12.20261206
 types-requests==2.33.0.20261030
 typing-inspection==0.4.5
 typing_extensions==4.16.0
