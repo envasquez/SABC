@@ -172,15 +172,24 @@ def polls(
 
         offset = (page - 1) * items_per_page
 
-        # Apply ordering: active first, then upcoming, then closed (by date)
-        # Order by status priority, then by start date
+        # Apply ordering: active first, then upcoming, then closed.
+        # Active: closing soonest first. Upcoming: opening soonest first, so
+        # a season of tournament polls reads Jan..Dec. Closed: newest first.
         status_order = case(
             (status_case == "active", 1),
             (status_case == "upcoming", 2),
             (status_case == "closed", 3),
         )
+        active_closes = case((status_case == "active", Poll.closes_at))
+        upcoming_starts = case((status_case == "upcoming", Poll.starts_at))
         polls_query = (
-            base_query.order_by(status_order, Poll.starts_at.desc())
+            base_query.order_by(
+                status_order,
+                active_closes.asc(),
+                upcoming_starts.asc(),
+                Poll.starts_at.desc(),
+                Poll.id.desc(),
+            )
             .limit(items_per_page)
             .offset(offset)
         )

@@ -41,6 +41,39 @@ class TestPollListRoute:
         response = member_client.get("/polls")
         assert response.status_code == 200
 
+    def test_tournament_polls_order(self, member_client: TestClient, db_session: Session):
+        """Active closing soonest first, upcoming opening soonest first, closed newest first."""
+        now = now_local()
+
+        def add(title: str, starts_days: int, closes_days: int) -> None:
+            db_session.add(
+                Poll(
+                    title=title,
+                    poll_type="tournament_location",
+                    starts_at=now + timedelta(days=starts_days),
+                    closes_at=now + timedelta(days=closes_days),
+                )
+            )
+
+        # Added out of order on purpose.
+        add("Upcoming Dec", 300, 320)
+        add("Closed Old", -90, -60)
+        add("Active Late", -1, 20)
+        add("Upcoming Feb", 35, 55)
+        add("Closed Recent", -40, -10)
+        add("Active Soon", -2, 10)
+        db_session.commit()
+
+        # 4 polls per page.
+        pages = {
+            "1": ["Active Soon", "Active Late", "Upcoming Feb", "Upcoming Dec"],
+            "2": ["Closed Recent", "Closed Old"],
+        }
+        for page, expected in pages.items():
+            html = member_client.get(f"/polls?tab=tournament&p={page}").text
+            positions = [html.index(title) for title in expected]
+            assert positions == sorted(positions), page
+
 
 class TestCreatePollRoute:
     """Test poll creation routes (admin only)."""
