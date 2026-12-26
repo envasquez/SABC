@@ -100,8 +100,10 @@ def create_tournament_poll(
     name: str,
     description: str,
     date_obj: datetime,
-    user_id: int,
+    user_id: Optional[int],
     session: Optional[Session] = None,
+    starts_at: Optional[datetime] = None,
+    closes_at: Optional[datetime] = None,
 ) -> int:
     """Create tournament poll within an existing session or create a new one.
 
@@ -112,12 +114,14 @@ def create_tournament_poll(
         date_obj: Tournament date
         user_id: Creator user ID
         session: Optional existing session. If None, creates and manages its own session.
+        starts_at: When voting opens. Defaults to 7 days before ``date_obj``.
+        closes_at: When voting closes. Defaults to 5 days before ``date_obj``.
 
     Returns:
         int: Created poll ID
     """
-    poll_starts = date_obj - timedelta(days=7)
-    poll_closes = date_obj - timedelta(days=5)
+    poll_starts = starts_at if starts_at is not None else date_obj - timedelta(days=7)
+    poll_closes = closes_at if closes_at is not None else date_obj - timedelta(days=5)
 
     def _create(sess: Session) -> int:
         poll = Poll(

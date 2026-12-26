@@ -15,8 +15,10 @@ User'`` filters scattered through the codebase silently match nothing there.
 """
 
 from datetime import date
-from typing import Any, List
+from typing import Any, List, Optional
 
+from sqlalchemy import func
+from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
 from core.db_schema import Angler
@@ -89,3 +91,9 @@ def active_member_criteria() -> List[ColumnElement[bool]]:
         Angler.dues_paid_through >= date.today(),
         Angler.email.is_(None) | (Angler.email.notilike(SEED_ADMIN_EMAIL)),
     ]
+
+
+def find_admin_id(session: Session, email: str) -> Optional[int]:
+    """Id of the admin account with this email (case-insensitive), or None."""
+    admin = session.query(Angler).filter(func.lower(Angler.email) == email.lower()).first()
+    return admin.id if admin and admin.is_admin else None

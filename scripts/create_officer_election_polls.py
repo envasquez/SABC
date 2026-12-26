@@ -37,7 +37,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from core.db_schema import Angler, Poll, PollOption, get_session
-from core.helpers.members import SEED_ADMIN_EMAIL
+from core.helpers.members import SEED_ADMIN_EMAIL, find_admin_id
 from core.helpers.timezone import make_aware
 
 #: Bylaws Article III.A, in the order the bylaws list them.
@@ -205,15 +205,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     with get_session() as session:
         created_by = None
         if args.created_by_email:
-            admin = (
-                session.query(Angler)
-                .filter(func.lower(Angler.email) == args.created_by_email.lower())
-                .first()
-            )
-            if not admin or not admin.is_admin:
+            created_by = find_admin_id(session, args.created_by_email)
+            if created_by is None:
                 print(f"No admin account with email {args.created_by_email}", file=sys.stderr)
                 return 1
-            created_by = admin.id
 
         try:
             planned = plan_polls(session, args.year, starts_on, args.days)
